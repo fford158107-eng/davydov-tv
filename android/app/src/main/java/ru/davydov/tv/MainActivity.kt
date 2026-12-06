@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 return assets.shouldInterceptRequest(url)
             }
         }
+        web.addJavascriptInterface(SystemPlayer(this), "Davydov")
         web.requestFocus()
         web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
@@ -95,5 +97,26 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         if (this::web.isInitialized) web.destroy()
         super.onDestroy()
+    }
+}
+
+class SystemPlayer(private val activity: Activity) {
+    @JavascriptInterface
+    fun open(url: String): String {
+        val uri = Uri.parse(url)
+        val intents = listOf(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/*"),
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.apple.mpegurl"),
+            Intent(Intent.ACTION_VIEW, uri),
+        )
+        val match = intents.firstOrNull { activity.packageManager.resolveActivity(it, 0) != null } ?: return "fail"
+        match.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(match)
+            } catch (_: Exception) {
+            }
+        }
+        return "ok"
     }
 }

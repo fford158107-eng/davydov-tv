@@ -22,11 +22,14 @@ export type Zone =
   | "rubric"
   | "channel"
   | "epg"
+  | "player"
   | "media-source"
   | "media-file"
   | "apps"
   | "app-item"
   | "profile";
+
+export type PlayerId = "builtin" | "system";
 
 export type Playback = {
   kind: "archive" | "file" | "app";
@@ -60,6 +63,7 @@ export type State = {
   pinEntry: string;
   pinDraft: string;
   favorites: string[];
+  player: PlayerId;
   mediaSource: number;
   mediaFile: number;
   appIndex: number;
@@ -77,9 +81,9 @@ export type Dir = "up" | "down" | "left" | "right";
 const EPG_MAX = EPG_PAST + EPG_FUTURE;
 
 export const initialState: State = {
-  section: "home",
+  section: "tv",
   watching: false,
-  zone: "home",
+  zone: "channel",
   homeIndex: 0,
   rubricId: "all",
   channelId: "c1",
@@ -94,6 +98,7 @@ export const initialState: State = {
   pinEntry: "",
   pinDraft: "",
   favorites: [],
+  player: "builtin",
   mediaSource: 0,
   mediaFile: 0,
   appIndex: 0,
@@ -130,6 +135,7 @@ export function persistSlice(s: State) {
     profile: s.profile,
     pin: s.pin,
     favorites: s.favorites,
+    player: s.player,
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(slice));
 }
@@ -149,6 +155,7 @@ export function applyPersisted(s: State, data: Partial<State>): State {
     muted: Boolean(data.muted),
     pin: typeof data.pin === "string" && data.pin.length === 4 ? data.pin : null,
     favorites: Array.isArray(data.favorites) ? data.favorites.filter((id) => typeof id === "string") : [],
+    player: data.player === "system" ? "system" : "builtin",
   });
 }
 
@@ -239,9 +246,6 @@ export function move(s: State, dir: Dir, now: number): State {
     return s;
   }
   if (s.section === "tv") return moveGuide(s, dir);
-  if (s.section === "media") return moveMedia(s, dir);
-  if (s.section === "apps") return moveApps(s, dir);
-  if (s.section === "profile") return moveProfile(s, dir);
   return s;
 }
 
@@ -251,13 +255,19 @@ function moveGuide(s: State, dir: Dir): State {
   const list = listOf(s);
   const cIndex = Math.max(0, list.findIndex((c) => c.id === s.channelId));
 
+  if (s.zone === "player") {
+    if (dir === "left") return { ...s, player: "builtin" };
+    if (dir === "right") return { ...s, player: "system" };
+    if (dir === "down") return { ...s, zone: "rubric" };
+    return s;
+  }
   if (s.zone === "back") {
     if (dir === "right" || dir === "down") return { ...s, zone: "rubric" };
     return s;
   }
   if (s.zone === "rubric") {
     if (dir === "left") {
-      if (rIndex <= 0) return { ...s, zone: "back" };
+      if (rIndex <= 0) return { ...s, zone: "player" };
       return setRubric(s, rubrics[rIndex - 1].id);
     }
     if (dir === "right") {
@@ -265,7 +275,7 @@ function moveGuide(s: State, dir: Dir): State {
       return setRubric(s, rubrics[rIndex + 1].id);
     }
     if (dir === "down") return { ...s, zone: list.length ? "channel" : "rubric" };
-    if (dir === "up") return { ...s, zone: "back" };
+    if (dir === "up") return { ...s, zone: "player" };
   }
   if (s.zone === "channel") {
     if (dir === "left") return { ...s, zone: "rubric" };
@@ -357,11 +367,7 @@ export function confirm(s: State, now: number): State {
     if (s.playback?.kind === "app") return { ...s, watching: false, section: "apps", zone: "app-item" };
     return { ...s, watching: false, section: "tv", zone: s.playback ? "epg" : "channel" };
   }
-  if (s.section === "home") return enterHome(s);
   if (s.section === "tv") return confirmGuide(s, now);
-  if (s.section === "media") return confirmMedia(s, now);
-  if (s.section === "apps") return confirmApps(s, now);
-  if (s.section === "profile") return confirmProfile(s, now);
   return s;
 }
 
@@ -374,7 +380,9 @@ function enterHome(s: State): State {
 }
 
 function confirmGuide(s: State, now: number): State {
-  if (s.zone === "back") return { ...s, section: "home", zone: "home", watching: false, playback: null };
+  if (s.zone === "back" || s.zone === "player") {
+    return hint(s, s.player === "system" ? "Системный плеер" : "Встроенный плеер", now);
+  }
   if (s.zone === "rubric") return { ...s, zone: listOf(s).length ? "channel" : "rubric" };
   if (s.zone === "channel") {
     if (!listOf(s).length) return hint(s, "В избранном пока пусто. Клавиша F", now);
@@ -475,23 +483,18 @@ function setProfile(s: State, profile: ProfileId, now: number): State {
 export function retreat(s: State, now: number): State {
   if (s.pinMode) return { ...s, pinMode: null, pinEntry: "", pinDraft: "" };
   if (s.digits) return { ...s, digits: "", digitsAt: 0 };
-  if (s.watching) {
-    const section = s.playback?.kind === "file" ? "media" : s.playback?.kind === "app" ? "apps" : "tv";
-    const zone: Zone = section === "media" ? "media-file" : section === "apps" ? "app-item" : "channel";
-    return { ...s, watching: false, playback: null, section, zone };
-  }
-  if (s.section === "apps" && s.zone === "app-item") return { ...s, zone: "apps" };
-  if (s.section === "media" && s.zone === "media-file") return { ...s, zone: "media-source" };
-  if (s.section !== "home") return { ...s, section: "home", zone: "home", playback: null };
-  return hint(s, "Это главное меню", now);
+  if (s.watching) return { ...s, watching: false, playback: null, section: "tv", zone: "channel" };
+  if (s.zone === "epg") return { ...s, zone: "channel" };
+  if (s.zone === "channel") return { ...s, zone: "rubric" };
+  if (s.zone === "player") return { ...s, zone: "rubric" };
+  return hint(s, "Это список каналов", now);
 }
 
 export function toggleMenu(s: State): State {
   if (s.pinMode) return s;
   if (s.section === "tv" && s.watching) return { ...s, watching: false, zone: "channel" };
   if (s.section === "tv" && !s.watching) return { ...s, watching: true };
-  if (s.section === "home") return enterHome({ ...s, homeIndex: 0 });
-  return { ...s, section: "home", zone: "home", watching: false, playback: null };
+  return { ...s, section: "tv", zone: "channel", watching: false, playback: null };
 }
 
 export function pressDigit(s: State, d: string, now: number): State {
@@ -571,6 +574,10 @@ export function focusChannel(s: State, channelId: string): State {
 
 export function focusRubric(s: State, rubricId: string): State {
   return setRubric({ ...s, section: "tv", watching: false }, rubricId);
+}
+
+export function setPlayer(s: State, player: PlayerId, now: number): State {
+  return hint({ ...s, player, zone: "player", section: "tv" }, player === "system" ? "Системный плеер" : "Встроенный плеер", now);
 }
 
 export function setAccent(s: State, accent: AccentId): State {

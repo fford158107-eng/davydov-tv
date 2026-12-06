@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import type { ReactNode } from "react";
-import { ACCENTS, APPS, HOME, MEDIA, PROFILES, epgWindow, formatDay, formatDuration, formatHM, padNum, type Slot } from "@/lib/tv/data";
+import { epgWindow, formatDay, formatDuration, formatHM, padNum, type Slot } from "@/lib/tv/data";
 import type { Tv } from "@/lib/tv/use-tv";
 import { useTv } from "@/lib/tv/use-tv";
 import { Broadcast } from "./Broadcast";
@@ -14,7 +14,9 @@ export function Portal() {
   const scene = state.playback?.kind === "file" || state.playback?.kind === "app" ? "file" : channel.scene;
 
   const streamUrl =
-    channel.url && !state.playback && (state.watching || state.section === "tv") ? channel.url : undefined;
+    state.player === "builtin" && channel.url && !state.playback && (state.watching || !state.pinMode)
+      ? channel.url
+      : undefined;
   const stackVideo = state.section === "tv" && !state.watching && !state.pinMode;
 
   return (
@@ -39,14 +41,9 @@ export function Portal() {
         />
       </div>
 
-      {!state.watching && state.section === "home" && <div className="scrim-home pointer-events-none absolute inset-0" />}
-      {!state.watching && state.section !== "home" && <div className="scrim pointer-events-none absolute inset-0 hidden md:block" />}
+      {!state.watching && <div className="scrim pointer-events-none absolute inset-0 hidden md:block" />}
 
-      {state.section === "home" && !state.pinMode && <HomeScreen tv={tv} />}
-      {state.section === "tv" && !state.watching && !state.pinMode && <GuideScreen tv={tv} />}
-      {state.section === "media" && !state.watching && !state.pinMode && <MediaScreen tv={tv} />}
-      {state.section === "apps" && !state.watching && !state.pinMode && <AppsScreen tv={tv} />}
-      {state.section === "profile" && !state.pinMode && <ProfileScreen tv={tv} />}
+      {!state.watching && !state.pinMode && <GuideScreen tv={tv} />}
 
       {state.watching && <WatchChrome tv={tv} title={playingTitle} />}
       {state.osd?.kind === "hint" && !state.pinMode && (
@@ -58,66 +55,6 @@ export function Portal() {
       {state.pinMode && <PinScreen tv={tv} />}
       {!state.watching && <Remote tv={tv} />}
       {state.watching && !state.playback && <WatchRemote tv={tv} />}
-    </div>
-  );
-}
-
-function Wordmark({ tv }: { tv: Tv }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <div className="text-sm tracking-widest text-paper uppercase">Davydov TV</div>
-        <div className="mt-1 text-xs text-stone">{tv.profileName}</div>
-      </div>
-      <div className="text-right tabular-nums">
-        <div className="text-2xl font-light">{tv.now ? formatHM(tv.now) : "—:—"}</div>
-        <div className="text-xs tracking-widest text-stone uppercase">{tv.now ? formatDay(tv.now) : ""}</div>
-      </div>
-    </div>
-  );
-}
-
-function HomeScreen({ tv }: { tv: Tv }) {
-  return (
-    <div className="absolute inset-0 z-10 flex flex-col px-6 py-6 md:px-16 md:py-12">
-      <Wordmark tv={tv} />
-      <div className="flex flex-1 flex-col justify-center">
-        <div className="text-xs tracking-[0.28em] text-stone uppercase">Абонентский портал</div>
-        <nav className="mt-6 flex flex-col gap-1" aria-label="Главное меню">
-          {HOME.map((item, index) => {
-            const active = tv.state.homeIndex === index;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-active={active ? "true" : undefined}
-                onClick={() => tv.openHome(index)}
-                onFocus={() => tv.focusHome(index)}
-                className="group flex items-baseline gap-6 py-1 text-left"
-              >
-                <span
-                  className={clsx(
-                    "font-light tracking-tight transition-colors duration-200",
-                    "text-5xl md:text-7xl",
-                    active ? "text-paper" : "text-stone",
-                  )}
-                >
-                  {item.label}
-                </span>
-                {active && (
-                  <span className="hidden font-serif text-2xl text-accent italic md:inline">{item.desc}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-      <div className="flex items-end justify-between gap-4">
-        <Hints text="↑↓ выбор · OK войти · + − громкость" />
-        <a href="/davydov-tv.zip" download="davydov-tv.zip" className="text-xs tracking-widest text-stone uppercase">
-          Архив
-        </a>
-      </div>
     </div>
   );
 }
@@ -198,20 +135,33 @@ function GuideScreen({ tv }: { tv: Tv }) {
     <section className="relative z-10 flex min-h-0 flex-1 flex-col bg-bg md:absolute md:inset-0 md:bg-transparent">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-28 md:overflow-hidden md:px-10 md:pt-8 md:pb-16">
         <div className="flex items-start justify-between gap-4">
-          <button
-            type="button"
-            data-active={state.zone === "back" ? "true" : undefined}
-            onClick={tv.back}
-            className={clsx(
-              "text-xs tracking-[0.32em] uppercase",
-              state.zone === "back" ? "text-accent" : "text-stone hover:text-paper",
-            )}
-          >
-            Меню
-          </button>
+          <div className="flex gap-4">
+            <button
+              type="button"
+              data-active={state.zone === "player" && state.player === "builtin" ? "true" : undefined}
+              onClick={() => tv.choosePlayer("builtin")}
+              className={clsx(
+                "border-b py-1 text-xs tracking-[0.22em] uppercase",
+                state.player === "builtin" ? "border-accent text-paper" : "border-transparent text-stone",
+              )}
+            >
+              Встроенный
+            </button>
+            <button
+              type="button"
+              data-active={state.zone === "player" && state.player === "system" ? "true" : undefined}
+              onClick={() => tv.choosePlayer("system")}
+              className={clsx(
+                "border-b py-1 text-xs tracking-[0.22em] uppercase",
+                state.player === "system" ? "border-accent text-paper" : "border-transparent text-stone",
+              )}
+            >
+              Системный
+            </button>
+          </div>
           <div className="text-right tabular-nums">
             <div className="text-xl font-light">{tv.now ? formatHM(tv.now) : "—:—"}</div>
-            <div className="text-xs text-stone">{tv.profileName}</div>
+            <div className="text-xs text-stone">{state.player === "system" ? "Системный плеер" : "Встроенный плеер"}</div>
           </div>
         </div>
 
@@ -325,204 +275,8 @@ function GuideScreen({ tv }: { tv: Tv }) {
             )}
           </div>
         </div>
-        <Hints text="← рубрики · → программа · OK смотреть · M меню · F избранное · 0–9 номер" />
+        <Hints text="↑ плеер · ← → выбор · OK смотреть · M экран · F избранное · 0–9 номер" />
       </div>
-    </section>
-  );
-}
-
-function MediaScreen({ tv }: { tv: Tv }) {
-  const source = MEDIA[tv.state.mediaSource];
-  return (
-    <ListScreen tv={tv} kicker="Плеер" title="Носители" hint="OK открыть · ← назад · пробел пауза в просмотре">
-      <div className="grid min-h-0 flex-1 gap-8 md:grid-cols-2">
-        <div>
-          {MEDIA.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              data-active={tv.state.zone === "media-source" && tv.state.mediaSource === index ? "true" : undefined}
-              onClick={() => {
-                if (tv.state.zone === "media-source" && tv.state.mediaSource === index) tv.ok();
-                else tv.focusMediaSource(index);
-              }}
-              className={clsx(
-                "block w-full border-l-2 py-3 pl-3 text-left text-2xl font-light md:text-4xl",
-                tv.state.mediaSource === index ? "border-accent text-paper" : "border-transparent text-stone",
-              )}
-            >
-              {item.name}
-            </button>
-          ))}
-        </div>
-        <div className="border-t border-line pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-8">
-          <div className="text-xs tracking-[0.28em] text-stone uppercase">{source.name}</div>
-          <div className="mt-4">
-            {source.files.map((file, index) => {
-              const active = tv.state.zone === "media-file" && tv.state.mediaFile === index;
-              return (
-                <button
-                  key={file.title}
-                  type="button"
-                  data-active={active ? "true" : undefined}
-                  onClick={() => {
-                    if (active) tv.ok();
-                    else tv.focusMediaFile(index);
-                  }}
-                  className={clsx(
-                    "flex w-full items-baseline justify-between gap-4 border-l-2 py-3 pl-3 text-left",
-                    active ? "border-accent text-paper" : "border-transparent text-stone",
-                  )}
-                >
-                  <span className="truncate font-serif text-2xl md:text-3xl">{file.title}</span>
-                  <span className="shrink-0 text-sm tabular-nums">{file.minutes} мин</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </ListScreen>
-  );
-}
-
-function AppsScreen({ tv }: { tv: Tv }) {
-  return (
-    <ListScreen tv={tv} kicker="Приложения" title="Полки" hint="Поиск на полке · OK смотреть · это демонстрация, не вход в сервис">
-      <div className="grid min-h-0 flex-1 gap-8 md:grid-cols-2">
-        <div>
-          {APPS.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              data-active={tv.state.zone === "apps" && tv.state.appIndex === index ? "true" : undefined}
-              onClick={() => {
-                if (tv.state.zone === "apps" && tv.state.appIndex === index) tv.ok();
-                else tv.focusApp(index);
-              }}
-              className={clsx(
-                "block w-full border-l-2 py-3 pl-3 text-left",
-                tv.state.appIndex === index ? "border-accent text-paper" : "border-transparent text-stone",
-              )}
-            >
-              <span className="text-3xl font-light md:text-5xl">{item.name}</span>
-            </button>
-          ))}
-        </div>
-        <div className="border-t border-line pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-8">
-          <div className="text-xs tracking-[0.28em] text-stone uppercase">{tv.app.note}</div>
-          <input
-            value={tv.state.appQuery}
-            onChange={(e) => tv.setQuery(e.target.value)}
-            placeholder="Поиск по полке"
-            className="mt-4 w-full border-b border-line bg-transparent py-2 text-base text-paper outline-none placeholder:text-stone focus:border-accent"
-          />
-          <div className="mt-4">
-            {tv.appItems.length === 0 && <p className="py-6 font-serif text-2xl text-stone italic">Ничего не нашлось</p>}
-            {tv.appItems.map((item, index) => {
-              const active = tv.state.zone === "app-item" && tv.state.appItem === index;
-              return (
-                <button
-                  key={item.title}
-                  type="button"
-                  data-active={active ? "true" : undefined}
-                  onClick={() => {
-                    if (active) tv.ok();
-                    else tv.focusAppItem(index);
-                  }}
-                  className={clsx(
-                    "flex w-full flex-col border-l-2 py-3 pl-3 text-left",
-                    active ? "border-accent text-paper" : "border-transparent text-stone",
-                  )}
-                >
-                  <span className="font-serif text-2xl md:text-3xl">{item.title}</span>
-                  <span className="text-sm">{item.note}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </ListScreen>
-  );
-}
-
-function ProfileScreen({ tv }: { tv: Tv }) {
-  const rows = [
-    ...PROFILES.map((p) => ({ key: p.id, label: p.label, note: p.note })),
-    { key: "color", label: "Цвет оператора", note: ACCENTS.find((a) => a.id === tv.state.accent)?.label ?? "" },
-    { key: "pin", label: "Сбросить PIN", note: tv.state.pin ? "Задан на этом устройстве" : "Ещё не задан" },
-  ];
-  return (
-    <ListScreen tv={tv} kicker="Профиль" title="Кто смотрит" hint="18+ просит PIN · ← → меняет цвет">
-      <div className="max-w-xl">
-        {rows.map((row, index) => {
-          const active = tv.state.profileIndex === index;
-          return (
-            <button
-              key={row.key}
-              type="button"
-              data-active={active ? "true" : undefined}
-              onClick={() => {
-                if (active) tv.ok();
-                else tv.focusProfile(index);
-              }}
-              className={clsx(
-                "flex w-full items-baseline justify-between gap-4 border-l-2 py-3 pl-3 text-left",
-                active ? "border-accent text-paper" : "border-transparent text-stone",
-              )}
-            >
-              <span className="text-2xl font-light md:text-4xl">{row.label}</span>
-              <span className="text-sm">{index < 3 && tv.state.profile === PROFILES[index].id ? "сейчас · " : ""}{row.note}</span>
-            </button>
-          );
-        })}
-        <div className="mt-8 flex flex-wrap gap-3 pl-3">
-          {ACCENTS.map((accent) => (
-            <button
-              key={accent.id}
-              type="button"
-              onClick={() => tv.setAccent(accent.id)}
-              className={clsx(
-                "flex items-center gap-2 border-b py-2",
-                tv.state.accent === accent.id ? "border-paper text-paper" : "border-transparent text-stone",
-              )}
-            >
-              <span data-accent={accent.id} className="size-2.5 bg-accent" />
-              {accent.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </ListScreen>
-  );
-}
-
-function ListScreen({
-  tv,
-  kicker,
-  title,
-  hint,
-  children,
-}: {
-  tv: Tv;
-  kicker: string;
-  title: string;
-  hint: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="absolute inset-0 z-10 flex flex-col bg-bg/88 px-4 pt-4 pb-28 md:bg-transparent md:px-10 md:pt-8 md:pb-16">
-      <div className="flex items-start justify-between">
-        <button type="button" onClick={tv.back} className="text-xs tracking-[0.32em] text-stone uppercase hover:text-paper">
-          Меню
-        </button>
-        <div className="text-right tabular-nums text-xl font-light">{tv.now ? formatHM(tv.now) : "—:—"}</div>
-      </div>
-      <div className="mt-6 text-xs tracking-[0.28em] text-accent uppercase">{kicker}</div>
-      <h2 className="mt-2 font-serif text-5xl leading-none md:text-6xl">{title}</h2>
-      <div className="mt-6 flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
-      <Hints text={hint} />
     </section>
   );
 }

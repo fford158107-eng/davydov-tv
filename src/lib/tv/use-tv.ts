@@ -20,6 +20,7 @@ import {
   move,
   normalize,
   persistSlice,
+  setPlayer,
   pinBackspace,
   pressDigit,
   retreat,
@@ -44,6 +45,7 @@ import {
   savePlaylistPrefs,
   type PlaylistPrefs,
 } from "./playlist";
+import { openSystemPlayer } from "./external-player";
 
 function filteredSafeItems(state: State) {
   const app = APPS[state.appIndex] ?? APPS[0];
@@ -97,6 +99,22 @@ export function useTv() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated || state.player !== "system" || !state.watching || state.playback) return;
+    const url = channelById(state.channelId).url;
+    if (!url) return;
+    const opened = openSystemPlayer(url);
+    setState((current) => ({
+      ...current,
+      watching: false,
+      osd: {
+        kind: "hint",
+        text: opened ? "Системный плеер" : "Нет приложения для этого потока",
+        until: Date.now() + 2600,
+      },
+    }));
+  }, [hydrated, state.player, state.watching, state.playback, state.channelId]);
+
+  useEffect(() => {
     if (!hydrated) return;
     persistSlice(state);
   }, [
@@ -107,6 +125,7 @@ export function useTv() {
     state.profile,
     state.pin,
     state.favorites,
+    state.player,
     state.channelId,
     state.rubricId,
   ]);
@@ -200,6 +219,7 @@ export function useTv() {
     openHome: (index: number) => setState((s) => goHomeIndex(s, index)),
     focusHome: (index: number) => setState((s) => ({ ...s, homeIndex: index })),
     setAccent: (accent: AccentId) => setState((s) => setAccent(s, accent)),
+    choosePlayer: (player: "builtin" | "system") => setState((s) => setPlayer(s, player, Date.now())),
     setQuery: (query: string) => setState((s) => setQuery(s, query)),
     pinKey: (d: string) => at((s, t) => pressDigit(s, d, t)),
     pinBack: () => setState((s) => pinBackspace(s)),
