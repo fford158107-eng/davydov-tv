@@ -1,0 +1,14 @@
+node_modules
+dist
+.output
+.nitro
+.tanstack
+.vercel
+screenshots
+artifacts
+attachments
+*.log
+*.zip
+.DS_Store
+.grok/*
+!.grok/app-env.json
