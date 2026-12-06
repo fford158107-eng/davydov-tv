@@ -9,6 +9,12 @@ artifacts
 attachments
 *.log
 *.zip
+android/.gradle
+android/app/build
+android/app/src/main/assets
+android/local.properties
+*.apk
+
 .DS_Store
 .grok/*
 !.grok/app-env.json
