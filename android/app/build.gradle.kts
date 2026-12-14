@@ -39,7 +39,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("tv.danmaku.ijk.media:ijkplayer-java:0.8.8")
-    implementation("tv.danmaku.ijk.media:ijkplayer-armv7a:0.8.8")
-    implementation("tv.danmaku.ijk.media:ijkplayer-arm64:0.8.8")
+    implementation("com.github.Lon-Bon.ijkplayer-android:ijkplayer-java:0.8.8_202512081235")
+    implementation("com.github.Lon-Bon.ijkplayer-android:ijkplayer-armv7a:0.8.8_202512081235")
+    implementation("com.github.Lon-Bon.ijkplayer-android:ijkplayer-arm64:0.8.8_202512081235")
 }
