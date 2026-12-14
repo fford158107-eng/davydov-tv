@@ -1,52 +1,42 @@
 package ru.davydov.tv
 
-import android.media.AudioManager
+import android.content.Context
 import android.view.SurfaceHolder
-import tv.danmaku.ijk.media.player.IjkMediaPlayer
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
+@OptIn(UnstableApi::class)
 object IjkLive {
-    private var player: IjkMediaPlayer? = null
+    private var player: ExoPlayer? = null
     private var holder: SurfaceHolder? = null
     private var current = ""
 
     fun attach(surface: SurfaceHolder) {
         holder = surface
-        player?.setDisplay(surface)
+        player?.setVideoSurfaceHolder(surface)
     }
 
     fun detach() {
+        val surface = holder
         holder = null
-        player?.setDisplay(null)
+        if (surface != null) player?.clearVideoSurfaceHolder(surface)
     }
 
-    fun play(url: String) {
+    fun play(context: Context, url: String) {
         try {
-            if (url == current && player != null) {
-                holder?.let { player?.setDisplay(it) }
-                return
-            }
-            releasePlayer()
-            IjkMediaPlayer.loadLibrariesOnce(null)
-            val next = IjkMediaPlayer()
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "mediacodec", 1)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "mediacodec-auto-rotate", 1)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "opensles", 0)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "overlay-format", IjkMediaPlayer.SDL_FCC_RV32.toLong())
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "framedrop", 1)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "start-on-prepared", 1)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "packet-buffering", 0)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "analyzemaxduration", 100)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "analyzeduration", 1)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "probesize", 10240)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "reconnect", 1)
-            next.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "timeout", 10_000_000)
-            next.setAudioStreamType(AudioManager.STREAM_MUSIC)
-            next.setVolume(1f, 1f)
-            holder?.let { next.setDisplay(it) }
-            next.dataSource = url
-            next.prepareAsync()
-            player = next
+            val exo = player ?: create(context.applicationContext).also { player = it }
+            holder?.let { exo.setVideoSurfaceHolder(it) }
+            exo.volume = 1f
+            exo.playWhenReady = true
+            if (url == current) return
             current = url
+            exo.setMediaItem(MediaItem.fromUri(url))
+            exo.prepare()
         } catch (_: Exception) {
             releasePlayer()
         }
@@ -57,20 +47,31 @@ object IjkLive {
         current = ""
     }
 
+    private fun create(context: Context): ExoPlayer {
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(20000)
+        val exo = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
+            .build()
+        exo.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true,
+        )
+        exo.volume = 1f
+        return exo
+    }
+
     private fun releasePlayer() {
         val currentPlayer = player
         player = null
-        if (currentPlayer == null) return
         try {
-            currentPlayer.setDisplay(null)
-        } catch (_: Exception) {
-        }
-        try {
-            currentPlayer.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            currentPlayer.release()
+            currentPlayer?.release()
         } catch (_: Exception) {
         }
     }

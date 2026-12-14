@@ -23,7 +23,7 @@ class PlaybackService : Service() {
             startForeground(1, note)
         }
         when (mode) {
-            "ijk" -> if (!url.isNullOrBlank()) IjkLive.play(url)
+            "ijk" -> if (!url.isNullOrBlank()) IjkLive.play(this, url)
             "stop" -> {
                 IjkLive.stop()
                 stopForeground(STOP_FOREGROUND_REMOVE)
