@@ -73,7 +73,7 @@ export function adoptPlaylist(channels: Channel[]) {
 export function parseM3u(text: string): Channel[] {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const channels: Channel[] = [];
-  let pending: { name: string; group: string; logo?: string; adult: boolean } | null = null;
+  let pending: { name: string; group: string; logo?: string; tvgId?: string; tvgName?: string; adult: boolean } | null = null;
   let extGroup = "";
 
   const push = (url: string) => {
@@ -98,6 +98,8 @@ export function parseM3u(text: string): Channel[] {
       group,
       logo: meta?.logo,
       url: clean,
+      tvgId: meta?.tvgId,
+      tvgName: meta?.tvgName,
       shows: [{ title: "Прямой эфир", minutes: 24 * 60 }],
     });
   };
@@ -133,8 +135,31 @@ function readInf(line: string) {
     name,
     group,
     logo: attrs["tvg-logo"] || undefined,
+    tvgId: attrs["tvg-id"] || undefined,
+    tvgName: attrs["tvg-name"] || undefined,
     adult: isAdult(`${group} ${name}`),
   };
+}
+
+export function epgSources(text: string, playlistUrl: string) {
+  const found: string[] = [];
+  const head = text.slice(0, 4000);
+  for (const match of head.matchAll(/(?:url-tvg|x-tvg-url|tvg-url)="([^"]+)"/gi)) {
+    for (const part of match[1].split(",")) {
+      const url = part.trim();
+      if (/^https?:\/\//i.test(url)) found.push(url);
+    }
+  }
+  try {
+    const base = new URL(playlistUrl);
+    const xml = playlistUrl.replace(/\.m3u8?(\?.*)?$/i, ".xml$1");
+    if (xml !== playlistUrl) found.push(xml);
+    found.push(new URL("epg.xml", base).href);
+    found.push(new URL("xmltv.xml", base).href);
+  } catch {
+    // a file playlist has no address to guess from
+  }
+  return [...new Set(found)].slice(0, 4);
 }
 
 function isAdult(text: string) {

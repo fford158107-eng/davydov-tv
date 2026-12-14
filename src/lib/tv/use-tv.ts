@@ -45,7 +45,8 @@ import {
   savePlaylistPrefs,
   type PlaylistPrefs,
 } from "./playlist";
-import { openSystemPlayer } from "./external-player";
+import { openSystemPlayer, syncNativePlayback } from "./external-player";
+import { loadEpg } from "./epg";
 
 function filteredSafeItems(state: State) {
   const app = APPS[state.appIndex] ?? APPS[0];
@@ -56,6 +57,7 @@ function filteredSafeItems(state: State) {
 export function useTv() {
   const [state, setState] = useState<State>(initialState);
   const [now, setNow] = useState<number | null>(null);
+  const [epgNote, setEpgNote] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [playlist, setPlaylist] = useState({
     url: DEFAULT_PLAYLIST,
@@ -113,6 +115,11 @@ export function useTv() {
       },
     }));
   }, [hydrated, state.player, state.watching, state.playback, state.channelId]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    syncNativePlayback(state.player, channelById(state.channelId).url, channelById(state.channelId).name);
+  }, [hydrated, state.player, state.channelId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -201,6 +208,7 @@ export function useTv() {
     app,
     appItems,
     profileName: profileLabel(state.profile),
+    epgNote,
     move: (dir: Dir) => at((s, t) => move(s, dir, t)),
     ok: () => at(confirm),
     back: () => at(retreat),
@@ -219,7 +227,7 @@ export function useTv() {
     openHome: (index: number) => setState((s) => goHomeIndex(s, index)),
     focusHome: (index: number) => setState((s) => ({ ...s, homeIndex: index })),
     setAccent: (accent: AccentId) => setState((s) => setAccent(s, accent)),
-    choosePlayer: (player: "builtin" | "system") => setState((s) => setPlayer(s, player, Date.now())),
+    choosePlayer: (player: "builtin" | "ijk" | "system") => setState((s) => setPlayer(s, player, Date.now())),
     setQuery: (query: string) => setState((s) => setQuery(s, query)),
     pinKey: (d: string) => at((s, t) => pressDigit(s, d, t)),
     pinBack: () => setState((s) => pinBackspace(s)),
@@ -268,6 +276,7 @@ export function useTv() {
       const channels = parseM3u(text);
       if (!channels.length) throw new Error("В плейлисте нет каналов");
       takeChannels(channels, `${name} · ${channels.length}`, { ...prefs, saved: prefs.saved });
+      void refreshGuide(text, prefs.url);
     } catch (error) {
       setPlaylist((current) => ({
         ...current,
@@ -287,12 +296,24 @@ export function useTv() {
       if (!channels.length) throw new Error("В плейлисте нет каналов");
       const saved = [target, ...prefs.saved.filter((item) => item !== target)].slice(0, 8);
       takeChannels(channels, `${channels.length} каналов`, { ...prefs, url: target, saved, source: "url", fileText: undefined, fileName: undefined });
+      void refreshGuide(text, target);
     } catch (error) {
       setPlaylist((current) => ({
         ...current,
         status: "error",
         message: error instanceof Error ? error.message : "Плейлист не открылся",
       }));
+    }
+  }
+
+  async function refreshGuide(text: string, playlistUrl: string) {
+    setEpgNote("Программа…");
+    try {
+      const matched = await loadEpg(text, playlistUrl);
+      setEpgNote(matched ? `Программа: ${matched}` : "Программа не найдена");
+      if (matched) setState((current) => normalize(current));
+    } catch {
+      setEpgNote("Программа не загрузилась");
     }
   }
 }

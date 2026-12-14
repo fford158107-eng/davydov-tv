@@ -1,10 +1,11 @@
 import { clsx } from "clsx";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { epgWindow, formatDay, formatDuration, formatHM, padNum, type Slot } from "@/lib/tv/data";
 import type { Tv } from "@/lib/tv/use-tv";
 import { useTv } from "@/lib/tv/use-tv";
 import { Broadcast } from "./Broadcast";
+import { hasIjkPlayer } from "@/lib/tv/external-player";
 
 export function Portal() {
   const tv = useTv();
@@ -13,16 +14,21 @@ export function Portal() {
   const live = !state.playback;
   const scene = state.playback?.kind === "file" || state.playback?.kind === "app" ? "file" : channel.scene;
 
+  const native = state.player === "ijk" && hasIjkPlayer();
   const streamUrl =
-    state.player === "builtin" && channel.url && !state.playback && (state.watching || !state.pinMode)
-      ? channel.url
-      : undefined;
+    !native && state.player !== "system" && channel.url && !state.playback && !state.pinMode ? channel.url : undefined;
   const stackVideo = state.section === "tv" && !state.watching && !state.pinMode;
+
+  useEffect(() => {
+    const color = native ? "transparent" : "";
+    document.body.style.background = color;
+    document.documentElement.style.background = color;
+  }, [native]);
 
   return (
     <div
       data-accent={state.accent}
-      className={clsx("relative h-dvh overflow-hidden bg-bg text-paper antialiased", stackVideo && "flex flex-col")}
+      className={clsx("relative h-dvh overflow-hidden text-paper antialiased", !native && "bg-bg", stackVideo && "flex flex-col")}
     >
       <div className={clsx(stackVideo ? "relative aspect-video w-full shrink-0 md:absolute md:inset-0 md:aspect-auto" : "absolute inset-0")}>
         <Broadcast
@@ -35,9 +41,10 @@ export function Portal() {
           live={live}
           watching={state.watching}
           streamUrl={streamUrl}
+          native={native}
           volume={state.volume}
           muted={state.muted}
-          audible={state.watching}
+          audible
         />
       </div>
 
@@ -135,33 +142,34 @@ function GuideScreen({ tv }: { tv: Tv }) {
     <section className="relative z-10 flex min-h-0 flex-1 flex-col bg-bg md:absolute md:inset-0 md:bg-transparent">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-28 md:overflow-hidden md:px-10 md:pt-8 md:pb-16">
         <div className="flex items-start justify-between gap-4">
-          <div className="flex gap-4">
-            <button
-              type="button"
-              data-active={state.zone === "player" && state.player === "builtin" ? "true" : undefined}
-              onClick={() => tv.choosePlayer("builtin")}
-              className={clsx(
-                "border-b py-1 text-xs tracking-[0.22em] uppercase",
-                state.player === "builtin" ? "border-accent text-paper" : "border-transparent text-stone",
-              )}
-            >
-              Встроенный
-            </button>
-            <button
-              type="button"
-              data-active={state.zone === "player" && state.player === "system" ? "true" : undefined}
-              onClick={() => tv.choosePlayer("system")}
-              className={clsx(
-                "border-b py-1 text-xs tracking-[0.22em] uppercase",
-                state.player === "system" ? "border-accent text-paper" : "border-transparent text-stone",
-              )}
-            >
-              Системный
-            </button>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {(
+              [
+                ["builtin", "Встроенный"],
+                ["ijk", "IJK"],
+                ["system", "Системный"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                data-active={state.zone === "player" && state.player === id ? "true" : undefined}
+                onClick={() => tv.choosePlayer(id)}
+                className={clsx(
+                  "border-b py-1 text-xs tracking-[0.18em] uppercase",
+                  state.player === id ? "border-accent text-paper" : "border-transparent text-stone",
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <div className="text-right tabular-nums">
             <div className="text-xl font-light">{tv.now ? formatHM(tv.now) : "—:—"}</div>
-            <div className="text-xs text-stone">{state.player === "system" ? "Системный плеер" : "Встроенный плеер"}</div>
+            <div className="text-xs text-stone">
+              {state.player === "ijk" ? "IJK" : state.player === "system" ? "Системный" : "Встроенный"}
+              {tv.epgNote ? ` · ${tv.epgNote}` : ""}
+            </div>
           </div>
         </div>
 

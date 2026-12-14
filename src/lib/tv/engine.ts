@@ -29,7 +29,7 @@ export type Zone =
   | "app-item"
   | "profile";
 
-export type PlayerId = "builtin" | "system";
+export type PlayerId = "builtin" | "ijk" | "system";
 
 export type Playback = {
   kind: "archive" | "file" | "app";
@@ -98,7 +98,7 @@ export const initialState: State = {
   pinEntry: "",
   pinDraft: "",
   favorites: [],
-  player: "builtin",
+  player: "ijk",
   mediaSource: 0,
   mediaFile: 0,
   appIndex: 0,
@@ -155,7 +155,7 @@ export function applyPersisted(s: State, data: Partial<State>): State {
     muted: Boolean(data.muted),
     pin: typeof data.pin === "string" && data.pin.length === 4 ? data.pin : null,
     favorites: Array.isArray(data.favorites) ? data.favorites.filter((id) => typeof id === "string") : [],
-    player: data.player === "system" ? "system" : "builtin",
+    player: data.player === "system" || data.player === "ijk" || data.player === "builtin" ? data.player : "ijk",
   });
 }
 
@@ -256,8 +256,7 @@ function moveGuide(s: State, dir: Dir): State {
   const cIndex = Math.max(0, list.findIndex((c) => c.id === s.channelId));
 
   if (s.zone === "player") {
-    if (dir === "left") return { ...s, player: "builtin" };
-    if (dir === "right") return { ...s, player: "system" };
+    if (dir === "left" || dir === "right") return { ...s, player: stepPlayer(s.player, dir === "right" ? 1 : -1) };
     if (dir === "down") return { ...s, zone: "rubric" };
     return s;
   }
@@ -381,7 +380,7 @@ function enterHome(s: State): State {
 
 function confirmGuide(s: State, now: number): State {
   if (s.zone === "back" || s.zone === "player") {
-    return hint(s, s.player === "system" ? "Системный плеер" : "Встроенный плеер", now);
+    return hint(s, playerLabel(s.player), now);
   }
   if (s.zone === "rubric") return { ...s, zone: listOf(s).length ? "channel" : "rubric" };
   if (s.zone === "channel") {
@@ -577,7 +576,19 @@ export function focusRubric(s: State, rubricId: string): State {
 }
 
 export function setPlayer(s: State, player: PlayerId, now: number): State {
-  return hint({ ...s, player, zone: "player", section: "tv" }, player === "system" ? "Системный плеер" : "Встроенный плеер", now);
+  return hint({ ...s, player, zone: "player", section: "tv" }, playerLabel(player), now);
+}
+
+function stepPlayer(player: PlayerId, delta: number): PlayerId {
+  const order: PlayerId[] = ["builtin", "ijk", "system"];
+  const index = Math.max(0, order.indexOf(player));
+  return order[(index + delta + order.length) % order.length];
+}
+
+function playerLabel(player: PlayerId) {
+  if (player === "ijk") return "Плеер IJK";
+  if (player === "system") return "Системный плеер";
+  return "Встроенный плеер";
 }
 
 export function setAccent(s: State, accent: AccentId): State {

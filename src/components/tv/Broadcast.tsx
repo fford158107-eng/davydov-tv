@@ -11,20 +11,21 @@ type Props = {
   live: boolean;
   watching: boolean;
   streamUrl?: string;
+  native?: boolean;
   volume: number;
   muted: boolean;
   audible: boolean;
 };
 
-export function Broadcast({ scene, kicker, title, num, name, now, live, watching, streamUrl, volume, muted, audible }: Props) {
+export function Broadcast({ scene, kicker, title, num, name, now, live, watching, streamUrl, native, volume, muted, audible }: Props) {
   return (
-    <div className="absolute inset-0 overflow-hidden bg-bg text-paper">
-      {streamUrl ? (
+    <div className={native ? "absolute inset-0 overflow-hidden bg-transparent" : "absolute inset-0 overflow-hidden bg-bg text-paper"}>
+      {native ? null : streamUrl ? (
         <Stream url={streamUrl} volume={volume} muted={muted} audible={audible} />
       ) : (
         <SceneView scene={scene} title={title} kicker={kicker} num={num} now={now} />
       )}
-      <div className="grain absolute inset-0" />
+      {!native && <div className="grain absolute inset-0" />}
       <div className="on-video absolute top-5 right-5 text-right md:top-8 md:right-10">
         <div className="text-xs tracking-widest text-stone uppercase">
           {live ? "Прямой эфир" : kicker || "Запись"}

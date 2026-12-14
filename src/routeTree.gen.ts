@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiMediaRouteImport } from './routes/api/media'
 import { Route as ApiPlaylistRouteImport } from './routes/api/playlist'
+import { Route as ApiTextRouteImport } from './routes/api/text'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,44 @@ const ApiPlaylistRoute = ApiPlaylistRouteImport.update({
   path: '/api/playlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTextRoute = ApiTextRouteImport.update({
+  id: '/api/text',
+  path: '/api/text',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/media': typeof ApiMediaRoute
   '/api/playlist': typeof ApiPlaylistRoute
+  '/api/text': typeof ApiTextRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/media': typeof ApiMediaRoute
   '/api/playlist': typeof ApiPlaylistRoute
+  '/api/text': typeof ApiTextRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/media': typeof ApiMediaRoute
   '/api/playlist': typeof ApiPlaylistRoute
+  '/api/text': typeof ApiTextRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/media' | '/api/playlist'
+  fullPaths: '/' | '/api/media' | '/api/playlist' | '/api/text'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/media' | '/api/playlist'
-  id: '__root__' | '/' | '/api/media' | '/api/playlist'
+  to: '/' | '/api/media' | '/api/playlist' | '/api/text'
+  id: '__root__' | '/' | '/api/media' | '/api/playlist' | '/api/text'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiMediaRoute: typeof ApiMediaRoute
   ApiPlaylistRoute: typeof ApiPlaylistRoute
+  ApiTextRoute: typeof ApiTextRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPlaylistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/text': {
+      id: '/api/text'
+      path: '/api/text'
+      fullPath: '/api/text'
+      preLoaderRoute: typeof ApiTextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiMediaRoute: ApiMediaRoute,
   ApiPlaylistRoute: ApiPlaylistRoute,
+  ApiTextRoute: ApiTextRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

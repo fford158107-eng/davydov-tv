@@ -19,6 +19,7 @@ class StreamProxy {
         return try {
             when {
                 uri.path?.startsWith("/api/playlist") == true -> playlist(raw)
+                uri.path?.startsWith("/api/text") == true -> document(raw)
                 uri.path?.startsWith("/api/media") == true -> media(raw, uri.getQueryParameter("probe") == "1")
                 else -> text(404, "Нет пути")
             }
@@ -38,6 +39,25 @@ class StreamProxy {
             if (body.length > 2_000_000) return text(502, "Плейлист слишком большой")
             if (!body.contains("#EXTINF") && !body.contains("#EXTM3U")) return text(502, "Это не плейлист M3U")
             return text(200, body, "text/plain")
+        } finally {
+            response.close()
+        }
+    }
+
+    private fun document(raw: String): WebResourceResponse {
+        val target = assertPublic(raw)
+        val request = Request.Builder().url(target).header("User-Agent", UA).header("Accept", "*/*").build()
+        val response = client.newCall(request).execute()
+        try {
+            if (!response.isSuccessful) return text(502, "Файл ответил ${response.code}")
+            val bytes = response.body?.bytes() ?: return text(502, "Пустой файл")
+            if (bytes.size > 25_000_000) return text(502, "Файл слишком большой")
+            val data = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+                java.util.zip.GZIPInputStream(bytes.inputStream()).readBytes()
+            } else {
+                bytes
+            }
+            return text(200, data.toString(Charsets.UTF_8), "text/xml")
         } finally {
             response.close()
         }

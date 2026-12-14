@@ -35,6 +35,9 @@ export type Channel = {
   group?: string;
   logo?: string;
   url?: string;
+  tvgId?: string;
+  tvgName?: string;
+  guide?: { title: string; start: number; end: number }[];
   shows: { title: string; minutes: number }[];
 };
 
@@ -454,6 +457,27 @@ export function setCatalog(channels: Channel[], fromPlaylist: boolean) {
   playlistMode = fromPlaylist && channels.length > 0;
 }
 
+export function applyGuide(guide: Map<string, { title: string; start: number; end: number }[]>) {
+  let matched = 0;
+  catalog = catalog.map((channel) => {
+    const found =
+      guide.get(normKey(channel.tvgId)) ??
+      guide.get(normKey(channel.tvgName)) ??
+      guide.get(normKey(channel.name));
+    if (!found?.length) return channel;
+    matched += 1;
+    return { ...channel, guide: found };
+  });
+  return matched;
+}
+
+export function normKey(value: string | undefined) {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^a-z0-9а-я]+/gi, "");
+}
+
 export function allowed(channel: Channel, profile: ProfileId) {
   if (channel.adult) return profile === "adult";
   if (profile === "kids") {
@@ -491,6 +515,15 @@ export function visibleChannels(rubricId: string, profile: ProfileId, favorites:
 }
 
 export function epgWindow(channel: Channel, now: number): Slot[] {
+  if (channel.guide?.length) {
+    const items = channel.guide;
+    let idx = items.findIndex((item) => now >= item.start && now < item.end);
+    if (idx < 0) idx = items.findIndex((item) => item.start > now);
+    if (idx < 0) idx = items.length - 1;
+    const from = Math.max(0, idx - EPG_PAST);
+    const to = Math.min(items.length, idx + EPG_FUTURE + 1);
+    return items.slice(from, to).map((item) => makeSlot(item.title, item.start, item.end, now));
+  }
   const shows = channel.shows.length ? channel.shows : [{ title: "Прямой эфир", minutes: 24 * 60 }];
   const cycle = shows.reduce((sum, item) => sum + item.minutes, 0);
   const origin = Date.UTC(2026, 0, 1);

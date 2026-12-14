@@ -1,3 +1,5 @@
+import { gunzipSync } from "node:zlib";
+
 const UA = "VLC/3.0.20 LibVLC/3.0.20";
 
 export function assertPublicUrl(raw: string) {
@@ -56,6 +58,26 @@ export async function readPlaylist(raw: string) {
   if (text.length > 2_000_000) throw new Error("Плейлист слишком большой");
   if (!text.includes("#EXTINF") && !text.includes("#EXTM3U")) throw new Error("Это не плейлист M3U");
   return text;
+}
+
+export async function readText(raw: string) {
+  const url = assertPublicUrl(raw);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(25000),
+      headers: { "user-agent": UA, accept: "*/*" },
+    });
+  } catch {
+    throw new Error("Файл не ответил");
+  }
+  assertPublicUrl(res.url);
+  if (!res.ok) throw new Error(`Файл ответил ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 25_000_000) throw new Error("Файл слишком большой");
+  const data = buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf) : buf;
+  return data.toString("utf8");
 }
 
 export async function proxyMedia(request: Request) {

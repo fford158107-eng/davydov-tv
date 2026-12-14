@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -14,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : ComponentActivity() {
@@ -33,7 +37,23 @@ class MainActivity : ComponentActivity() {
             .build()
         val proxy = StreamProxy()
         web = WebView(this)
-        setContentView(web)
+        val surface = SurfaceView(this)
+        val root = android.widget.FrameLayout(this)
+        root.addView(surface, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+        surface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                IjkLive.attach(holder)
+            }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                IjkLive.attach(holder)
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                IjkLive.detach()
+            }
+        })
+        web.setBackgroundColor(0)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
@@ -118,5 +138,30 @@ class SystemPlayer(private val activity: Activity) {
             }
         }
         return "ok"
+    }
+
+    @JavascriptInterface
+    fun playIjk(url: String, title: String) {
+        start("ijk", url, title)
+    }
+
+    @JavascriptInterface
+    fun keep(title: String) {
+        start("web", "", title)
+    }
+
+    @JavascriptInterface
+    fun stopIjk() {
+        start("stop", "", "")
+    }
+
+    private fun start(mode: String, url: String, title: String) {
+        val intent = Intent(activity, PlaybackService::class.java)
+            .putExtra("mode", mode)
+            .putExtra("url", url)
+            .putExtra("title", title)
+        activity.runOnUiThread {
+            if (mode == "stop") activity.stopService(intent) else ContextCompat.startForegroundService(activity, intent)
+        }
     }
 }
